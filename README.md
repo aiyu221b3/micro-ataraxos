@@ -18,8 +18,8 @@ The implementation follows the paper's core design while making explicit reducti
 |---|---|---|---|
 | **Interdependent self-play** | Decoder-only setup Transformer trained with Monte Carlo returns, coupled with an encoder-only move Transformer trained with λ-returns | `SetupNetwork` and `MoveNetwork` in `src/networks.py` and `src/rl.py` | Core architecture reproduced at reduced scale |
 | **Spatial move parameterization** | Key-query bilinear product for computing spatial action logits | `torch.bmm(Q, K.transpose(1, 2)) * scale` | Parameterization reproduced |
-| **Advantage magnitude filtering** | Retain moves with sufficiently large estimated advantage magnitudes | Top-50% quantile filter on absolute estimated advantages in `src/rl.py` | Mechanism implemented with an explicit threshold |
-| **Dynamic damping and update control** | Annealed regularization, reverse-KL update control, importance-ratio clipping, gradient-norm clipping, and a power-law move-network learning-rate schedule | `get_damping_schedules` and the update losses in `src/rl.py` | Core mechanisms implemented with reduced-scale schedules and coefficients |
+| **Advantage magnitude filtering** | Retain moves with sufficiently large estimated advantage magnitudes | Top-50% quantile filter on absolute estimated advantages in `train_single_agent` (`run_reproduction.py`) | Mechanism implemented with an explicit threshold |
+| **Dynamic damping and update control** | Annealed regularization, reverse-KL update control, importance-ratio clipping, gradient-norm clipping, and an annealed move-network learning-rate schedule | `get_damping_schedules` (power-law regularization annealing and linear move-network learning-rate decay) and the update losses in `src/rl.py` | Core mechanisms implemented with reduced-scale schedules and coefficients |
 | **Autoregressive belief network** | Encoder, hidden-token filtering, and row-major autoregressive decoder | `BeliefNetwork._filter_hidden_tokens` and inventory-conservation masking | Core architecture reproduced at reduced scale |
 | **Test-time search** | Depth-limited rollouts over sampled belief worlds, followed by a tabular magnetic mirror-descent update | `ataraxos_search_action` in `src/search.py` | Search mechanism implemented with reduced game complexity |
 | **Environment and horizon** | 10×10 board, 40 pieces per player, and the original movement, chasing, and game-length rules | 4×4 board, four pieces per player, two-square rule, and 24-move draw limit | Deliberate scale reduction |
@@ -30,11 +30,12 @@ The move network computes action logits using a scaled key-query bilinear produc
 
 The mathematical operation is:
 
-```text
-Logits(i -> j) = dot(Q_i, K_j) / sqrt(d)
-
-Q = W_Q X
-K = W_K X
+```math
+\begin{aligned}
+\text{Logits}(i \to j) &= \frac{Q_i \cdot K_j}{\sqrt{d}} \\
+Q &= W_Q X \\
+K &= W_K X
+\end{aligned}
 ```
 
 The corresponding PyTorch operation is:
@@ -69,7 +70,7 @@ The figures below are generated from the recorded experimental results. Training
 
 ### 1. Self-play learning and regularization
 
-![Self-play reinforcement learning mechanism ablations](results/figures/fig1_ataraxos_mechanisms.png)
+
 
 The experiments compare the full training configuration against variants without learning-rate annealing, advantage filtering, or regularization annealing. A separate zero-regularization condition examines policy behaviour when regularization is removed.
 
@@ -91,7 +92,7 @@ The two regularization ablations are distinct experiments and should not be inte
 
 ### 2. Test-time update-equivalence search
 
-![Search ablations and learned setup frequencies](results/figures/fig2_search_and_setups.png)
+
 
 The search experiments compare the following conditions. Evaluation is against an engineered tactical out-of-distribution (OOD) opponent that combines a trained move policy with tactical heuristics; it is not a human-opponent evaluation.
 
